@@ -27,6 +27,16 @@ const db = mongoClient.db("booknook");
 const allBookCollection = db.collection("allbook");
 const borrowCollection = db.collection("borrows");
 
+const verifyApi = (req, res, next) => {
+  const authHeader = req.headers.authorization;
+  console.log(authHeader);
+
+  if (authHeader !== "user loggin ") {
+    return res.status(401).send({ msg: "unauthorized" });
+  }
+  next();
+};
+
 app.post("/add-book", async (req, res) => {
   const totalCopies = Math.max(1, Number(req.body.totalCopies) || 1);
   const data = {
@@ -49,7 +59,7 @@ app.get("/allbooks", async (req, res) => {
   res.send(result);
 });
 
-app.get("/allbooks/:id", async (req, res) => {
+app.get("/allbooks/:id", verifyApi, async (req, res) => {
   const { id } = req.params;
   const result = await allBookCollection.findOne({ _id: new ObjectId(id) });
   res.send(result);
@@ -249,3 +259,5 @@ app.get("/", (req, res) => {
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
 });
+
+export default app;
