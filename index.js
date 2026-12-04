@@ -112,6 +112,134 @@ app.delete("/delete-book/:id", async (req, res) => {
   res.send(result);
 });
 
+// Borrow a book
+app.post("/borrow-book", async (req, res) => {
+  const { bookId, userEmail } = req.body;
+
+  if (!bookId || !userEmail) {
+    return res
+      .status(400)
+      .send({ message: "Book ID and user email are required." });
+  }
+
+  if (!ObjectId.isValid(bookId)) {
+    return res.status(400).send({ message: "Invalid book ID." });
+  }
+
+  const book = await allBookCollection.findOne({ _id: new ObjectId(bookId) });
+
+  if (!book) {
+    return res.status(404).send({ message: "Book not found." });
+  }
+
+  if (book.userEmail?.toLowerCase() === userEmail.toLowerCase()) {
+    return res
+      .status(400)
+      .send({ message: "You cannot borrow your own book." });
+  }
+
+  const copiesLeft = Number(book.availableCopies ?? book.totalCopies ?? 0);
+
+  if (copiesLeft <= 0) {
+    return res.status(400).send({ message: "No copies left to borrow." });
+  }
+
+  const alreadyBorrowed = await borrowCollection.findOne({
+    bookId: String(book._id),
+    userEmail,
+  });
+
+  if (alreadyBorrowed) {
+    return res
+      .status(400)
+      .send({ message: "You have already borrowed this book." });
+  }
+
+  const borrowDate = new Date();
+  const returnDate = new Date(borrowDate);
+  returnDate.setDate(returnDate.getDate() + 7);
+
+  const borrow = {
+    bookId: String(book._id),
+    title: book.title,
+    image: book.image,
+    userEmail,
+    borrowDate,
+    returnDate,
+  };
+
+  const result = await borrowCollection.insertOne(borrow);
+
+  await allBookCollection.updateOne(
+    { _id: book._id },
+    { $set: { availableCopies: copiesLeft - 1 } },
+  );
+
+  res.status(201).send({ ...borrow, _id: result.insertedId });
+});
+
+// Borrowed books of one user
+app.get("/my-borrows", async (req, res) => {
+  const { email } = req.query;
+
+  if (!email) {
+    return res.status(400).send({ message: "User email is required." });
+  }
+
+  const result = await borrowCollection
+    .find({ userEmail: email })
+    .sort({ borrowDate: -1 })
+    .toArray();
+
+  res.send(result);
+});
+
+// Return a borrowed book
+app.post("/return-book/:id", async (req, res) => {
+  const { id } = req.params;
+  const { email } = req.body;
+
+  if (!email) {
+    return res.status(400).send({ message: "User email is required." });
+  }
+
+  if (!ObjectId.isValid(id)) {
+    return res.status(400).send({ message: "Invalid borrow ID." });
+  }
+
+  const borrow = await borrowCollection.findOne({ _id: new ObjectId(id) });
+
+  if (!borrow) {
+    return res.status(404).send({ message: "Borrow record not found." });
+  }
+
+  if (borrow.userEmail !== email) {
+    return res
+      .status(403)
+      .send({ message: "You can only return your own borrows." });
+  }
+
+  await borrowCollection.deleteOne({ _id: borrow._id });
+
+  if (borrow.bookId && ObjectId.isValid(borrow.bookId)) {
+    const book = await allBookCollection.findOne({
+      _id: new ObjectId(borrow.bookId),
+    });
+
+    if (book) {
+      const totalCopies = Number(book.totalCopies ?? 1);
+      const copiesLeft = Number(book.availableCopies ?? 0);
+
+      await allBookCollection.updateOne(
+        { _id: book._id },
+        { $set: { availableCopies: Math.min(totalCopies, copiesLeft + 1) } },
+      );
+    }
+  }
+
+  res.send({ message: "Book returned." });
+});
+
 //http://localhost:8000/allbooks
 
 app.get("/", (req, res) => {
