@@ -85,7 +85,17 @@ app.get("/allbooks", async (req, res) => {
 
 app.get("/allbooks/:id", async (req, res) => {
   const { id } = req.params;
+
+  if (!ObjectId.isValid(id)) {
+    return res.status(404).send({ message: "Book not found." });
+  }
+
   const result = await allBookCollection.findOne({ _id: new ObjectId(id) });
+
+  if (!result) {
+    return res.status(404).send({ message: "Book not found." });
+  }
+
   res.send(result);
 });
 
