@@ -36,6 +36,8 @@ const db = mongoClient.db("booknook");
 const allBookCollection = db.collection("allbook");
 const borrowCollection = db.collection("borrows");
 
+// middleware fuction to add jwt
+
 const verifyApi = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization || "";
